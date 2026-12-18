@@ -87,30 +87,56 @@ async function placeBet(interaction) {
     );
   }
 
-  // ─── Adjust coins immediately ─────────────────────────────────────────────
-  try {
-    if (amount > 0) {
+  // ─── Adjust coins and save bet ────────────────────────────────────────────
+  // The market can be closed/resolved/cancelled while we wait on the currency
+  // API, so the DB and the balance must never disagree across that await.
+  const bet = { marketId, outcomeId: outcome.id, userId: interaction.user.id };
+
+  if (amount > 0) {
+    try {
       await deductCoins(interaction.guildId, interaction.user.id, amount);
-    } else {
-      await addCoins(interaction.guildId, interaction.user.id, Math.abs(amount));
+    } catch (err) {
+      if (err.message === 'INSUFFICIENT_FUNDS') {
+        return interaction.editReply(
+          `❌ You don't have enough coins. You need **🪙 ${amount.toLocaleString()}** but only have **🪙 ${err.balance.toLocaleString()}**.`
+        );
+      }
+      console.error('Currency API error on bet placement:', err);
+      return interaction.editReply('❌ Could not reach the currency API. Please try again later.');
     }
-  } catch (err) {
-    if (amount > 0 && err.message === 'INSUFFICIENT_FUNDS') {
+
+    // Re-check: if betting closed during the deduction, give the coins back
+    if (db.getMarket(marketId).status !== 'open') {
+      try {
+        await addCoins(interaction.guildId, interaction.user.id, amount);
+      } catch (err) {
+        console.error(`Failed to refund late bet of ${amount} for user ${interaction.user.id} on market #${marketId}:`, err);
+        return interaction.editReply(
+          `❌ Market #${marketId} closed while your bet was being placed, and the refund of **🪙 ${amount.toLocaleString()}** failed. Please contact a moderator.`
+        );
+      }
+      return interaction.editReply(`❌ Market #${marketId} closed while your bet was being placed — your coins were refunded.`);
+    }
+
+    db.placeBet({ ...bet, amount });
+  } else {
+    // Withdraw from the DB first so a resolve during the refund can't pay out
+    // on coins that are also being returned
+    db.placeBet({ ...bet, amount });
+    try {
+      await addCoins(interaction.guildId, interaction.user.id, Math.abs(amount));
+    } catch (err) {
+      console.error('Currency API error on bet withdrawal:', err);
+      if (db.getMarket(marketId).status === 'open') {
+        db.placeBet({ ...bet, amount: -amount }); // restore the bet
+        return interaction.editReply('❌ Could not reach the currency API. Please try again later.');
+      }
+      console.error(`Withdrawal of ${-amount} for user ${interaction.user.id} on market #${marketId} was lost — market no longer open`);
       return interaction.editReply(
-        `❌ You don't have enough coins. You need **🪙 ${amount.toLocaleString()}** but only have **🪙 ${err.balance.toLocaleString()}**.`
+        `❌ The refund of **🪙 ${Math.abs(amount).toLocaleString()}** failed and the market has since closed. Please contact a moderator.`
       );
     }
-    console.error('Currency API error on bet placement:', err);
-    return interaction.editReply('❌ Could not reach the currency API. Please try again later.');
   }
-
-  // ─── Save bet ─────────────────────────────────────────────────────────────
-  db.placeBet({
-    marketId,
-    outcomeId: outcome.id,
-    userId: interaction.user.id,
-    amount,
-  });
 
   // ─── Refresh the market embed ─────────────────────────────────────────────
   const updatedMarket = db.getMarket(marketId);

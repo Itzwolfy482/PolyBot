@@ -30,15 +30,19 @@ module.exports = {
     const collector = msg.createMessageComponentCollector({ time: 120_000 });
 
     collector.on('collect', async btn => {
-      if (btn.user.id !== interaction.user.id) {
-        return btn.reply({ content: '❌ These buttons are not for you.', flags: 64 });
+      try {
+        if (btn.user.id !== interaction.user.id) {
+          return await btn.reply({ content: '❌ These buttons are not for you.', flags: 64 });
+        }
+
+        if (btn.customId === 'prev') page = Math.max(0, page - 1);
+        if (btn.customId === 'next') page = Math.min(pages.length - 1, page + 1);
+
+        const { embed, row } = buildMessage(pages, page);
+        await btn.update({ embeds: [embed], components: row ? [row] : [] });
+      } catch (err) {
+        console.error('❌ Failed to handle /markets button:', err);
       }
-
-      if (btn.customId === 'prev') page = Math.max(0, page - 1);
-      if (btn.customId === 'next') page = Math.min(pages.length - 1, page + 1);
-
-      const { embed, row } = buildMessage(pages, page);
-      await btn.update({ embeds: [embed], components: row ? [row] : [] });
     });
 
     collector.on('end', async () => {

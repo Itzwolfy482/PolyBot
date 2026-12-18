@@ -33,5 +33,6 @@ const rest = new REST().setToken(process.env.BOT_TOKEN);
     console.log('✅ Commands deployed successfully!');
   } catch (error) {
     console.error('❌ Error deploying commands:', error);
+    process.exitCode = 1;
   }
 })();

@@ -10,7 +10,10 @@ let db = null;
 function save() {
   const data = db.export();
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  fs.writeFileSync(DB_PATH, Buffer.from(data));
+  // Write to a temp file then rename, so a crash mid-write can't corrupt the DB
+  const tmpPath = DB_PATH + '.tmp';
+  fs.writeFileSync(tmpPath, Buffer.from(data));
+  fs.renameSync(tmpPath, DB_PATH);
 }
 
 // ─── Initialize ─────────────────────────────────────────────────────────────────
@@ -146,7 +149,7 @@ function getMarket(marketId) {
 }
 
 function getMarketOutcomes(marketId) {
-  return all(`SELECT * FROM outcomes WHERE market_id = ?`, [marketId]);
+  return all(`SELECT * FROM outcomes WHERE market_id = ? ORDER BY id`, [marketId]);
 }
 
 function getMarketBets(marketId) {
@@ -262,7 +265,7 @@ function getTotalNumberOfBetsActive(guildId, userId) {
   const row = get(`
     SELECT COUNT(*) as count FROM bets b
     JOIN markets m ON b.market_id = m.id
-    WHERE b.user_id = ? AND m.guild_id = ? AND m.status = 'open' 
+    WHERE b.user_id = ? AND m.guild_id = ? AND m.status IN ('open', 'closed')
   `, [userId, guildId]);
   return row?.count ?? 0;
 }
@@ -271,7 +274,7 @@ function getTotalBetByUserActive(guildId, userId) {
   const row = get(`
     SELECT SUM(b.amount) as total FROM bets b
     JOIN markets m ON b.market_id = m.id
-    WHERE b.user_id = ? AND m.guild_id = ? AND m.status = 'open' 
+    WHERE b.user_id = ? AND m.guild_id = ? AND m.status IN ('open', 'closed')
   `, [userId, guildId]);
   return row?.total ?? 0;
 }

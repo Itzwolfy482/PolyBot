@@ -1,3 +1,5 @@
+const { Collection } = require('discord.js');
+
 // Import command execute functions directly
 const betCmd          = require('../commands/markets/bet');
 const marketsCmd      = require('../commands/markets/markets');
@@ -22,6 +24,16 @@ module.exports = {
     
     // Only process known commands - silently ignore unknown ones
     if (!knownCommands.includes(cmd)) return;
+
+    // Share the slash command cooldowns so prefix commands can't be spammed
+    const { cooldowns } = client;
+    if (!cooldowns.has(cmd)) cooldowns.set(cmd, new Collection());
+    const timestamps     = cooldowns.get(cmd);
+    const cooldownAmount = 3000;
+    const now            = Date.now();
+    if (timestamps.has(message.author.id) && now < timestamps.get(message.author.id) + cooldownAmount) return;
+    timestamps.set(message.author.id, now);
+    setTimeout(() => timestamps.delete(message.author.id), cooldownAmount);
 
     // Build a fake interaction object that mirrors what Discord.js provides,
     // so the existing command execute() functions work without any changes.

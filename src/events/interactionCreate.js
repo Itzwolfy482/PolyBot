@@ -25,7 +25,7 @@ module.exports = {
         return interaction.reply({
           content: `⏳ Please wait **${remaining}s** before using \`/${command.data.name}\` again.`,
           flags: 64,
-        });
+        }).catch(err => console.error('❌ Failed to send cooldown message:', err));
       }
     }
 

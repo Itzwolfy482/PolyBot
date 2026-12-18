@@ -50,6 +50,13 @@ for (const file of eventFiles) {
   console.log(`✅ Loaded event: ${event.name}`);
 }
 
+// ─── Safety net ─────────────────────────────────────────────────────────────────
+// A failed Discord API call in an async listener (e.g. an expired interaction)
+// would otherwise terminate the process
+process.on('unhandledRejection', err => {
+  console.error('❌ Unhandled promise rejection:', err);
+});
+
 // ─── Login ──────────────────────────────────────────────────────────────────────
 db.init()
   .then(() => client.login(process.env.BOT_TOKEN))

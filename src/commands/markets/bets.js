@@ -2,6 +2,8 @@ const { SlashCommandBuilder } = require('discord.js');
 const db = require('../../database');
 const { requireMod } = require('../../utils/permissions');
 
+const MAX_LENGTH = 2000; // Discord message content limit
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('bets')
@@ -15,20 +17,20 @@ module.exports = {
     async execute(interaction){
         if (!await requireMod(interaction)) return;
         await interaction.deferReply({ flags: 64 });
-        let reply = "";
-        const allBets = db.marketsWhereUserBet(interaction.user.id);
-        for(let i =0;i < allBets.length; i++){
-            reply += "Market : " + allBets[i].market_id;
-            reply += " | Amount : " + allBets[i].amount + " | Status: "+ (db.getMarket(allBets[i].market_id)).status + "\n";
+        const target = interaction.options.getUser('user');
+        const allBets = db.marketsWhereUserBet(interaction.guildId, target.id);
+        if (allBets.length === 0) {
+            return interaction.editReply(`<@${target.id}> has no bets on this server.`);
         }
-        const l = reply.length;
-        if(l >= 1024){
-            let r= "";
-            for(let i = allBets.length - 15 ;i < allBets.length; i++){
-                r += "Market : " + allBets[i].market_id;
-                r += " | Amount : " + allBets[i].amount + " | Status: "+ (db.getMarket(allBets[i].market_id)).status + "\n";
-            }
-            return interaction.editReply(r);
+        const lines = allBets.map(b =>
+            "Market : " + b.market_id + " | Amount : " + b.amount + " | Status: " + b.status
+        );
+        // Keep the most recent bets that fit in a single message
+        let reply = "";
+        for (let i = lines.length - 1; i >= 0; i--) {
+            const next = lines[i] + "\n" + reply;
+            if (next.length > MAX_LENGTH) break;
+            reply = next;
         }
         return interaction.editReply(reply);
     },

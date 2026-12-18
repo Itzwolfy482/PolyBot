@@ -51,6 +51,9 @@ for (const file of eventFiles) {
 }
 
 // ─── Login ──────────────────────────────────────────────────────────────────────
-db.init().then(() => {
-  client.login(process.env.BOT_TOKEN);
-});
+db.init()
+  .then(() => client.login(process.env.BOT_TOKEN))
+  .catch(err => {
+    console.error('❌ Failed to start bot:', err);
+    process.exit(1);
+  });

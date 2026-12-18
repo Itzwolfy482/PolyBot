@@ -62,9 +62,9 @@ async function replyMarketStats(interaction, marketId) {
 
   const embed = new EmbedBuilder()
     .setTitle(`📊 Stats — Market #${marketId}`)
-    .setDescription(`${STATUS_EMOJI[market.status]} **${market.question}**`)
+    // Breakdown goes in the description: a field's 1024-char limit can overflow with 10 outcomes
+    .setDescription(`${STATUS_EMOJI[market.status]} **${market.question}**\n\n**Outcome Breakdown**\n${outcomeLines.join('\n\n') || 'No bets yet.'}`)
     .addFields(
-      { name: 'Outcome Breakdown', value: outcomeLines.join('\n\n') || 'No bets yet.' },
       { name: '👥 Total Bettors',  value: `${totalBettors}`,                  inline: true },
       { name: '💰 Total Pool',     value: `🪙 ${totalPool.toLocaleString()}`, inline: true },
       { name: '📈 Avg Bet',        value: `🪙 ${avgBet.toLocaleString()}`,    inline: true },

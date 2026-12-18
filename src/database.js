@@ -231,8 +231,13 @@ function isUserBanned(guildId, userId) {
   return !!get(`SELECT 1 FROM banned_users WHERE user_id = ? AND guild_id = ?`, [userId, guildId]);
 }
 
-function marketsWhereUserBet(userId){
-  return all(`SELECT * from bets where user_id = ?`,[userId]);
+function marketsWhereUserBet(guildId, userId){
+  return all(`
+    SELECT b.*, m.status FROM bets b
+    JOIN markets m ON b.market_id = m.id
+    WHERE b.user_id = ? AND m.guild_id = ?
+    ORDER BY b.placed_at ASC, b.id ASC
+  `, [userId, guildId]);
 }
 
 function getTotalBetByUser(guildId, userId) {

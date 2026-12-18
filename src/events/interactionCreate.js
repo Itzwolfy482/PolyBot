@@ -42,10 +42,15 @@ module.exports = {
         .setColor(0xff4444)
         .setDescription('❌ Something went wrong while running that command.');
 
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp({ embeds: [errorEmbed], flags: 64 });
-      } else {
-        await interaction.reply({ embeds: [errorEmbed], flags: 64 });
+      // Replying can itself fail (e.g. expired interaction) — don't let that crash the bot
+      try {
+        if (interaction.replied || interaction.deferred) {
+          await interaction.followUp({ embeds: [errorEmbed], flags: 64 });
+        } else {
+          await interaction.reply({ embeds: [errorEmbed], flags: 64 });
+        }
+      } catch (replyError) {
+        console.error('❌ Failed to send error message:', replyError);
       }
     }
   },

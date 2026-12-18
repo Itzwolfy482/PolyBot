@@ -1,7 +1,9 @@
 const { SlashCommandBuilder } = require('discord.js');
 const db = require('../../database');
 const { buildMarketEmbed } = require('../../utils/marketEmbed');
-const { requireMod } = require('../../utils/permissions');
+
+const MAX_QUESTION_LENGTH = 256;
+const MAX_OUTCOME_LENGTH  = 80;
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -11,6 +13,7 @@ module.exports = {
       .setName('question')
       .setDescription('The question to bet on (e.g. "Will X win the tournament?")')
       .setRequired(true)
+      .setMaxLength(MAX_QUESTION_LENGTH)
     )
     .addStringOption(o => o
       .setName('outcomes')
@@ -30,9 +33,16 @@ module.exports = {
     if (outcomes.length > 10) {
       return interaction.reply({ content: '❌ Maximum **10 outcomes** per market.', flags: 64 });
     }
+    if (outcomes.some(o => o.length > MAX_OUTCOME_LENGTH)) {
+      return interaction.reply({ content: `❌ Each outcome must be at most **${MAX_OUTCOME_LENGTH} characters**.`, flags: 64 });
+    }
+    // Winners are stored by label, so labels must be unique
+    if (new Set(outcomes.map(o => o.toLowerCase())).size !== outcomes.length) {
+      return interaction.reply({ content: '❌ Outcomes must all be different.', flags: 64 });
+    }
 
     if (db.isUserBanned(interaction.guildId, interaction.user.id)) {
-      return interaction.reply('❌ You are banned from creating markets on this server.');
+      return interaction.reply({ content: '❌ You are banned from creating markets on this server.', flags: 64 });
     }
 
     const marketId = db.createMarket({

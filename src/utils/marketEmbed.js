@@ -27,8 +27,9 @@ function buildMarketEmbed(market, outcomes) {
 
   const embed = new EmbedBuilder()
     .setTitle(`${STATUS_EMOJI[market.status]} Market #${market.id}`)
-    .setDescription(`### ${market.question}`)
-    .addFields({ name: 'Outcomes', value: outcomeLines.join('\n\n') || 'None' })
+    // Outcomes go in the description (4096 chars) rather than a field (1024 chars),
+    // which 10 outcomes with long labels can overflow
+    .setDescription(`### ${market.question}\n\n**Outcomes**\n${outcomeLines.join('\n\n') || 'None'}`)
     .addFields(
       { name: '💰 Total Pool', value: `🪙 ${totalPool.toLocaleString()}`, inline: true },
       { name: '📊 Status',     value: market.status.charAt(0).toUpperCase() + market.status.slice(1), inline: true },

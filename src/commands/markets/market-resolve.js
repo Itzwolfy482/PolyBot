@@ -52,18 +52,34 @@ module.exports = {
 
     db.resolveMarket(marketId, winningOutcome.label);
 
+    // Nobody backed the winner: refund every bettor instead of letting the pool vanish
+    const refundAll = winningTotal === 0 && totalPool > 0;
+    const toPay = [];
+    if (refundAll) {
+      const userRefunds = {};
+      for (const bet of allBets) {
+        userRefunds[bet.user_id] = (userRefunds[bet.user_id] || 0) + bet.amount;
+      }
+      for (const [userId, amount] of Object.entries(userRefunds)) {
+        toPay.push({ userId, bet: amount, winnings: amount });
+      }
+    } else {
+      for (const bet of winningBets) {
+        const share = bet.amount / winningTotal;
+        toPay.push({ userId: bet.user_id, bet: bet.amount, winnings: Math.floor(share * totalPool) });
+      }
+    }
+
     const payouts = [];
     const errors  = [];
 
-    for (const bet of winningBets) {
-      const share    = bet.amount / winningTotal;
-      const winnings = Math.floor(share * totalPool);
+    for (const p of toPay) {
       try {
-        await addCoins(interaction.guildId, bet.user_id, winnings);
-        payouts.push({ userId: bet.user_id, bet: bet.amount, winnings });
+        await addCoins(interaction.guildId, p.userId, p.winnings);
+        payouts.push(p);
       } catch (err) {
-        console.error(`Failed to pay out user ${bet.user_id}:`, err);
-        errors.push({ userId: bet.user_id, winnings });
+        console.error(`Failed to pay out user ${p.userId}:`, err);
+        errors.push(p);
       }
     }
 
@@ -78,7 +94,10 @@ module.exports = {
       } catch { /* deleted */ }
     }
 
-    const payoutLines = payouts.length > 0
+    const payoutLines = refundAll
+      ? '_No bets on the winning outcome — all bets refunded:_\n' +
+        payouts.map(p => `<@${p.userId}> → 🪙 ${p.winnings.toLocaleString()} refunded ✅`).join('\n')
+      : payouts.length > 0
       ? payouts.map(p => `<@${p.userId}> bet 🪙 ${p.bet.toLocaleString()} → **won 🪙 ${p.winnings.toLocaleString()}** ✅`).join('\n')
       : '_No bets on the winning outcome._';
 

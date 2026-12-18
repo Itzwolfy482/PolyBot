@@ -10,7 +10,7 @@ module.exports = {
 
   async execute(interaction) {
     const allMarkets = db.all(
-      `SELECT * FROM markets WHERE guild_id = ? AND status IN ('open', 'closed') ORDER BY status ASC, created_at DESC`,
+      `SELECT * FROM markets WHERE guild_id = ? AND status IN ('open', 'closed') ORDER BY status DESC, created_at DESC`,
       [interaction.guildId]
     );
 
@@ -58,6 +58,10 @@ function buildPages(markets) {
   return pages;
 }
 
+function truncate(str, max) {
+  return str.length > max ? str.slice(0, max - 1) + '…' : str;
+}
+
 function buildMessage(pages, page) {
   const markets = pages[page];
 
@@ -65,7 +69,8 @@ function buildMessage(pages, page) {
     const pool     = db.getTotalBetOnMarket(m.id);
     const outcomes = db.getMarketOutcomes(m.id);
     const status   = m.status === 'open' ? '🟢' : '🔴';
-    const outcomeList = outcomes.map((o, i) => `${i + 1}. ${o.label}`).join(' · ');
+    // Truncated so a full page of markets stays under the 4096-char description limit
+    const outcomeList = truncate(outcomes.map((o, i) => `${i + 1}. ${o.label}`).join(' · '), 400);
     return `${status} **#${m.id} — ${m.question}**\n> ${outcomeList}\n> 🪙 ${pool.toLocaleString()} in pool`;
   });
 

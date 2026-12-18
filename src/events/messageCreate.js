@@ -1,7 +1,3 @@
-const db = require('../database');
-const { buildMarketEmbed } = require('../utils/marketEmbed');
-const { deductCoins } = require('../utils/currency');
-
 // Import command execute functions directly
 const betCmd          = require('../commands/markets/bet');
 const marketsCmd      = require('../commands/markets/markets');
@@ -15,6 +11,7 @@ module.exports = {
   name: 'messageCreate',
   async execute(message, client) {
     if (message.author.bot) return;
+    if (!message.inGuild()) return;
     if (!message.content.startsWith(PREFIX)) return;
 
     const [rawCmd, ...args] = message.content.slice(PREFIX.length).trim().split(/\s+/);
@@ -39,7 +36,7 @@ module.exports = {
       if (cmd === 'current')      return await currentCmd.execute(fakeInteraction, client);
     } catch (err) {
       console.error(`❌ Error in !${cmd}:`, err);
-      message.reply('❌ Something went wrong.');
+      message.reply('❌ Something went wrong.').catch(() => {});
     }
   },
 };
@@ -51,7 +48,7 @@ function buildFakeInteraction(message, args, cmd) {
   // Parse args into a named option map based on the command
   const optionMap = parseArgs(cmd, args);
   if (!optionMap) {
-    message.reply(usageFor(cmd));
+    message.reply(usageFor(cmd)).catch(() => {});
     return null;
   }
 
@@ -60,23 +57,22 @@ function buildFakeInteraction(message, args, cmd) {
 
   const reply = async (data) => {
     replied = true;
-    const payload = typeof data === 'string' ? { content: data } : data;
-    // Strip ephemeral flags — prefix commands are always public
-    delete payload.flags;
-    return message.reply(payload);
+    const { flags, withResponse, ...payload } = typeof data === 'string' ? { content: data } : data;
+    // Ephemeral flags are dropped — prefix commands are always public
+    const sent = await message.reply(payload);
+    // Mirror interaction.reply({ withResponse: true }) → { resource: { message } }
+    return withResponse ? { resource: { message: sent } } : sent;
   };
 
   // For prefix commands deferReply just sends a typing indicator
   const deferReply = async () => {
     deferred = true;
     await message.channel.sendTyping();
-    return { resource: { message } };
   };
 
   const editReply = async (data) => {
     // After deferReply, editReply just sends a new reply for prefix commands
-    const payload = typeof data === 'string' ? { content: data } : data;
-    delete payload.flags;
+    const { flags, ...payload } = typeof data === 'string' ? { content: data } : data;
     return message.reply(payload);
   };
 
@@ -86,8 +82,8 @@ function buildFakeInteraction(message, args, cmd) {
     guildId:   message.guildId,
     channelId: message.channelId,
     client:    message.client,
-    replied,
-    deferred,
+    get replied()  { return replied; },
+    get deferred() { return deferred; },
     reply,
     deferReply,
     editReply,
@@ -96,14 +92,7 @@ function buildFakeInteraction(message, args, cmd) {
       getString:  (name) => optionMap[name] ?? null,
       getInteger: (name) => {
         const val = optionMap[name];
-        return val !== undefined ? parseInt(val) : null;
-      },
-      getUser: async (name) => {
-        const val = optionMap[name];
-        if (!val) return null;
-        // Accept raw user ID or <@id> mention
-        const id = val.replace(/[<@!>]/g, '');
-        try { return await message.client.users.fetch(id); } catch { return null; }
+        return val != null ? parseInt(val, 10) : null;
       },
     },
   };
@@ -113,22 +102,28 @@ function buildFakeInteraction(message, args, cmd) {
 function parseArgs(cmd, args) {
   if (cmd === 'bet') {
     if (args.length < 3) return null;
+    if (!isInt(args[0]) || !isInt(args[1]) || !isInt(args[2])) return null;
     return { market: args[0], outcome: args[1], amount: args[2] };
   }
   if (cmd === 'markets') {
     return {}; // no args
   }
   if (cmd === 'market') {
-    if (args.length < 1) return null;
+    if (args.length < 1 || !isInt(args[0])) return null;
     return { id: args[0] };
   }
   if (cmd === 'market-stats') {
+    if (args[0] !== undefined && !isInt(args[0])) return null;
     return { market: args[0] ?? null }; // optional
   }
   if (cmd === 'current') {
     return {};
   }
   return null;
+}
+
+function isInt(str) {
+  return /^-?\d+$/.test(str) && Number.isSafeInteger(Number(str));
 }
 
 function usageFor(cmd) {

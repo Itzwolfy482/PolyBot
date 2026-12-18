@@ -6,6 +6,7 @@ const MOD_ROLE_NAME = 'polybot moderator'; // case-insensitive
  * Returns true if the member is a server admin OR has the polybot moderator role.
  */
 function isPolyMod(member) {
+  if (!member) return false; // e.g. used outside a server
   if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return true;
   return member.roles.cache.some(r => r.name.toLowerCase() === MOD_ROLE_NAME);
 }
